@@ -162,6 +162,8 @@ Between tests on one copy the app is reinstalled, as in a normal run. Console li
 - Close the emulator's own window first: an open normal instance blocks read-only copies.
 - Each copy needs about 4 GB of memory. The copies have no window when the `CI` variable is set.
 - Android only for now. Kite never starts more copies than there are tests.
+- With `--serial <id>`, that running emulator is one of the N and Kite starts N-1 copies. It must run with
+  `-read-only` too, or it blocks the copies. This is how CI puts several devices on one machine.
 
 ### Several machines (GitHub Actions)
 

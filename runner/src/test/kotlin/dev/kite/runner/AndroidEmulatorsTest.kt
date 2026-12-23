@@ -14,7 +14,7 @@ class AndroidEmulatorsTest {
     @Test
     fun `command starts a read-only copy on the given port`() {
         assertEquals(
-            listOf("/sdk/emulator", "-avd", "Pixel_8", "-read-only", "-port", "5556", "-no-snapshot-save", "-no-boot-anim", "-no-window"),
+            listOf("/sdk/emulator", "-avd", "Pixel_8", "-read-only", "-port", "5556", "-no-snapshot-save", "-no-boot-anim", "-no-window", "-gpu", "swiftshader_indirect", "-noaudio", "-camera-back", "none"),
             emulatorCommand("/sdk/emulator", "Pixel_8", 5556, headless = true),
         )
         assertFalse("-no-window" in emulatorCommand("/sdk/emulator", "Pixel_8", 5556, headless = false))

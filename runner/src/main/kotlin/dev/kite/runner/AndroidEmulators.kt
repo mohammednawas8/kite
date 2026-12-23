@@ -135,4 +135,5 @@ internal fun freePorts(adbDevicesOutput: String, count: Int): List<Int> {
 
 internal fun emulatorCommand(binary: String, avd: String, port: Int, headless: Boolean): List<String> =
     listOf(binary, "-avd", avd, "-read-only", "-port", port.toString(), "-no-snapshot-save", "-no-boot-anim") +
-        if (headless) listOf("-no-window") else emptyList()
+        // CI machines have no GPU or sound card.
+        if (headless) listOf("-no-window", "-gpu", "swiftshader_indirect", "-noaudio", "-camera-back", "none") else emptyList()

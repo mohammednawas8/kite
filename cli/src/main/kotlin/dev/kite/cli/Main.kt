@@ -46,7 +46,8 @@ private val HELP = """
                             else has already started the emulator
       --driver <name>       agent-device (default) or fake (built-in demo app, no device needed)
       --models <name>       llm, jev or heuristic (overrides models.decision)
-      --parallel <n>        Run on n Android emulators at once; Kite starts n copies of the device and stops them after
+      --parallel <n>        Run on n Android emulators at once; Kite starts n copies of the device and stops them after.
+                            With --serial, that device is one of the n and Kite starts n-1 copies
       --queue github        In GitHub Actions: share the tests with the other runners of the same workflow run,
                             each test going to whichever runner is free first (needs GITHUB_TOKEN with contents: write)
       --replan              Ignore saved plans and plan again
@@ -194,10 +195,12 @@ class Cli(args: List<String>) {
             platform != Platform.ANDROID -> throw UsageException("--parallel above 1 works on Android only for now")
             else -> {
                 val avd = runConfig.device ?: throw UsageException("parallel needs 'device:' in kite.yaml, the emulator to copy")
+                // A device already running (--serial, e.g. booted by CI) is the first worker; Kite starts the rest.
+                val given = listOfNotNull(options["--serial"])
                 AndroidEmulators(avd, headless = System.getenv("CI") != null, avoidSerials = driver::claimedDevices).use { emulators ->
-                    println("Starting $workers copies of emulator $avd...")
+                    println("Starting ${workers - given.size} copies of emulator $avd...")
                     val serials = try {
-                        emulators.start(workers)
+                        given + emulators.start(workers - given.size)
                     } catch (e: DriverException) {
                         System.err.println("kite: ${e.message}"); return 2
                     }
