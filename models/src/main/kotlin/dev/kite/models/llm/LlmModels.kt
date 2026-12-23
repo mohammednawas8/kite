@@ -66,6 +66,8 @@ class LlmModels(
             When the step needs several taps in a row on keys of the same screen (a passcode or PIN pad, digit keys),
             answer once: put the first key in ref and the remaining keys, in order, in more_refs. Repeat a ref to tap it again.
             Use more_refs only for keys that stay on screen between taps.
+            If the element the goal needs is not in the list, it may be off screen: scroll to find it before anything else,
+            toward the side the list's last line names ("More content below" or "above"), or down when it names none.
             Reply with JSON only:
             {"action":"tap|type|scroll|back|enter|hide_keyboard|wait|done","ref":"@e3","more_refs":["@e3"],"text":"...","direction":"up|down|left|right","confidence":0.0,"reasoning":"one sentence"}
         """.trimIndent()

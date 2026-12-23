@@ -54,6 +54,22 @@ class AgentDeviceDriverTest {
     }
 
     @Test
+    fun `a list with more content below tells the models to scroll`() {
+        val runner = ScriptedRunner(mapOf(
+            "snapshot" to """{"success": true, "data": {"nodes": [
+                {"index": 1, "ref": "e1", "type": "androidx.compose.ui.platform.ComposeView", "scrollable": true, "hiddenContentBelow": true},
+                {"index": 2, "ref": "e2", "kind": "text", "label": "Bubble Sort"}
+            ]}}""",
+        ))
+        val screen = session(runner).readScreen(includeScreenshot = false)
+
+        assertTrue(screen.hiddenContentBelow)
+        assertTrue(screen.render().endsWith("(More content below: scroll to reveal it.)"))
+        val plain = session(ScriptedRunner(mapOf("snapshot" to """{"success": true, "data": {"nodes": [{"index": 1, "ref": "e1", "kind": "text", "label": "Hi"}]}}"""))).readScreen(false)
+        assertTrue("no hint when nothing is hidden", "More content" !in plain.render())
+    }
+
+    @Test
     fun `actions map to agent-device commands with settle`() {
         val runner = ScriptedRunner(emptyMap())
         val s = session(runner)

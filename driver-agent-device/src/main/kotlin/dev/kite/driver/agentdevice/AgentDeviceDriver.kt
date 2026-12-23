@@ -90,7 +90,8 @@ internal class AgentDeviceSession(
         if (!nodes.isArray) throw DriverException("agent-device snapshot returned no nodes")
         val elements = nodes.mapNotNull { toElement(it) }
         val screenshot = if (includeScreenshot) takeScreenshot() else null
-        return Screen(elements, screenshot)
+        fun anyNode(flag: String) = nodes.any { it.path(flag).asBoolean(false) }
+        return Screen(elements, screenshot, hiddenContentAbove = anyNode("hiddenContentAbove"), hiddenContentBelow = anyNode("hiddenContentBelow"))
     }
 
     override fun perform(action: Action): ActionResult {

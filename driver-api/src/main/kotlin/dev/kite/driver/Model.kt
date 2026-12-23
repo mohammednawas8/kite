@@ -11,6 +11,9 @@ class Screen(
     /** PNG bytes when the adapter captured a screenshot. */
     val screenshot: ByteArray?,
     val capturedAt: Instant = Instant.now(),
+    /** A scrollable area on screen has more content above or below that scrolling would reveal. */
+    val hiddenContentAbove: Boolean = false,
+    val hiddenContentBelow: Boolean = false,
 ) {
     fun find(ref: ElementRef): Element? = elements.firstOrNull { it.ref == ref }
 
@@ -30,7 +33,12 @@ class Screen(
     fun render(maxElements: Int = 120): String = elements
         .filter { it.visible }
         .take(maxElements)
-        .joinToString("\n") { it.describe() }
+        .joinToString("\n") { it.describe() } + scrollHint()
+
+    private fun scrollHint(): String {
+        val sides = listOfNotNull("below".takeIf { hiddenContentBelow }, "above".takeIf { hiddenContentAbove })
+        return if (sides.isEmpty()) "" else "\n(More content ${sides.joinToString(" and ")}: scroll to reveal it.)"
+    }
 }
 
 data class Element(
