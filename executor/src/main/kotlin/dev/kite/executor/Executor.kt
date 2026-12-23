@@ -218,11 +218,13 @@ class Executor(
 
             val times = seen.merge(after.signature(), 1, Int::plus)!!
             if (times >= STUCK_AFTER) {
+                // Not an app freeze: nothing Kite did moved the app towards the expected outcome. A clear fail speaks for
+                // itself (its score and reason); the note only explains why a step the check was unsure about stopped.
+                if (verdict == StepVerdict.UNCERTAIN) {
+                    note = "no progress: the screen stayed the same over $times actions; the last check scored %.2f, below the %.2f needed to pass"
+                        .format(score.value.probability, verdicts.thresholds.pass)
+                }
                 verdict = StepVerdict.FAILED
-                // Not an app freeze: the app is fine, but nothing Kite did moved it towards the expected outcome.
-                // Name the score: "not on it" was wrong whenever the check saw the outcome but scored just under the bar.
-                note = "no progress: the screen stayed the same over $times actions; the last check scored %.2f, below the %.2f needed to pass"
-                    .format(score.value.probability, verdicts.thresholds.pass)
                 break@loop
             }
             if (attempt == limits.maxActionsPerStep) {
