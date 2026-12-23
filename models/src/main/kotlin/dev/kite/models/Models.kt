@@ -7,6 +7,8 @@ import dev.kite.spec.PlanStep
 /** Splits a test's instructions into steps. Called once per test, then the plan is cached. */
 interface PlannerModel {
     val id: String
+    /** Recorded in the plan as the model that made it. */
+    val plannerId: String get() = id
     fun plan(testName: String, instructions: String, knownVariables: Set<String>): List<PlanStep>
 }
 

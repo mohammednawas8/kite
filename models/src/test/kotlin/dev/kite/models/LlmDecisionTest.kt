@@ -115,3 +115,17 @@ class SeenDuringStepTest {
         assertEquals(null, ScoreRequest(PlanStep(1, "g", "o"), null, screen("A"), emptyList()).renderSeenDuringStep())
     }
 }
+
+class PlannerIdTest {
+    private fun named(name: String) = object : LlmClient {
+        override val model = name
+        override fun complete(system: String, prompt: String, image: ByteArray?, maxTokens: Int) = "{}"
+    }
+
+    @Test
+    fun `a plan is credited to the planner model, not the decision model`() {
+        val models = LlmModels(named("claude-haiku-5-5"), plannerClient = named("claude-opus-5-6"))
+        assertEquals("llm:claude-opus-5-6", models.plannerId)
+        assertEquals("llm:claude-haiku-5-5", models.id)
+    }
+}

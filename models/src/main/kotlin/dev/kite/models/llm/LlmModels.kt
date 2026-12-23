@@ -24,6 +24,7 @@ class LlmModels(
 ) : PlannerModel, DecisionModel, StepScorer, Explainer {
 
     override val id = "llm:${client.model}"
+    override val plannerId = "llm:${plannerClient.model}"
     override val costly = true
     private val mapper = ObjectMapper()
 

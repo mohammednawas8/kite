@@ -67,7 +67,7 @@ class AnthropicClient(
     override fun complete(system: String, prompt: String, image: ByteArray?, maxTokens: Int): String {
         val body = mapper.createObjectNode().apply {
             put("model", model)
-            put("max_tokens", maxTokens)
+            put("max_tokens", maxTokens + REPLY_HEADROOM)
             put("system", system)
             putArray("messages").addObject().apply {
                 put("role", "user")
@@ -96,6 +96,11 @@ class AnthropicClient(
         val json = postWithRetry(http, request, maxRetries)
         return json.path("content").filter { it.path("type").asText() == "text" }
             .joinToString("") { it.path("text").asText() }
+    }
+
+    companion object {
+        /** Claude writes longer reasons than the callers' budgets assume; a reply cut short loses its closing brace. */
+        const val REPLY_HEADROOM = 1024
     }
 
 }

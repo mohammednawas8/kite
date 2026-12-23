@@ -34,7 +34,7 @@ class Planner(private val storeFor: (TestSpec) -> PlanStore, private val model: 
         steps.flatMap { listOfNotNull(it.inputText, it.goal) }.flatMap(Variables::namesIn).forEach { name ->
             if (name !in knownVariables) throw SpecException("Plan for ${spec.key} uses {{$name}}, which no setup hook provides")
         }
-        val plan = Plan(spec.key, hash, appVersion, model.id, steps)
+        val plan = Plan(spec.key, hash, appVersion, model.plannerId, steps)
         store.write(plan)
         return Result(plan, fresh = true, reason = reason)
     }
