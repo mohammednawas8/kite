@@ -54,6 +54,10 @@ class JevModels(private val client: TypedDecisionClient) : StepScorer {
             appendLine("Expected outcome: ${request.step.expectedOutcome}")
             appendLine("Actions taken: ${request.actionsTaken.joinToString("; ")}")
             request.before?.let { appendLine("Screen before:"); appendLine(it.render()) }
+            // An outcome spread over several screens (a scrolled list) is only fully visible across all of them.
+            request.renderSeenDuringStep()?.let {
+                appendLine("Screens seen during this step, oldest first; what they showed counts as seen in this step:"); appendLine(it)
+            }
             appendLine("Screen after:"); appendLine(request.after.render())
             // The picture carries what the element list can't: ticks, colours, greyed-out buttons.
             if (request.after.screenshot != null) append("Screenshot after: ${TypedDecisionClient.IMAGE_PLACEHOLDER}")
@@ -67,6 +71,7 @@ class JevModels(private val client: TypedDecisionClient) : StepScorer {
     companion object {
         const val PURPOSE = "Did this test step achieve its goal: did the action work, and is the app on the screen or in the state the goal leads to? " +
             "Judge from the screen after the actions; when the goal is a change, compare it with the screen before. " +
+            "When the outcome is about content such as items in a list, it is reached if every part appeared on the screen before, a screen seen during this step or the screen after, even if never all at once: a scrolled list never shows everything together. " +
             "A section title, heading or label that the expected outcome names but that is missing or worded differently does not count against it, as long as this is the right screen. " +
             "Be strict about amounts, limits, error messages, money movement and security: if the expected outcome names one of those and it is absent or different, answer no."
         const val EXACT = "Does the screen after the actions match the expected outcome exactly, including every label, text and detail it names?"

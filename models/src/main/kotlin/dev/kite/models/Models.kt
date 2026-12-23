@@ -59,7 +59,18 @@ data class ScoreRequest(
     val actionsTaken: List<String>,
     /** What the whole test is about, so a scorer can tell a detail from the point of the test. */
     val testName: String? = null,
-)
+    /**
+     * Distinct screens seen between [before] and [after] in this step, oldest first. An outcome can be spread over
+     * several screens (a list that needs scrolling), and the first and last screen alone don't show all of it.
+     */
+    val seenDuringStep: List<Screen> = emptyList(),
+) {
+    /** Text of [seenDuringStep] for a prompt, or null when there is none. */
+    fun renderSeenDuringStep(maxLinesPerScreen: Int = 40): String? =
+        seenDuringStep.mapIndexedNotNull { i, screen ->
+            screen.visibleText().take(maxLinesPerScreen).takeIf { it.isNotEmpty() }?.let { "Screen ${i + 1}: ${it.joinToString(" | ")}" }
+        }.takeIf { it.isNotEmpty() }?.joinToString("\n")
+}
 
 data class StepScore(
     /** Probability (0..1) that the expected outcome was reached. */

@@ -85,3 +85,33 @@ class LlmDecisionTest {
         assertTrue(llm.systems.single().contains("never put a raw double quote inside a string"))
     }
 }
+
+class SeenDuringStepTest {
+    private fun screen(vararg texts: String) = Screen(texts.mapIndexed { i, t -> Element(ElementRef("@e$i"), Role.TEXT, t, null, null) }, null)
+
+    @Test
+    fun `the llm scorer sees the screens passed through during the step`() {
+        val prompts = mutableListOf<String>()
+        val llm = object : LlmClient {
+            override val model = "test"
+            override fun complete(system: String, prompt: String, image: ByteArray?, maxTokens: Int): String {
+                prompts += prompt
+                return """{"goal_achieved":1.0,"critical_mismatch":false,"detail_mismatches":[],"reasoning":"ok"}"""
+            }
+        }
+        val step = PlanStep(1, "Scroll and verify all six sorts", "Insertion, Selection, Bubble, Quick, Merge and Heap Sort are listed")
+        LlmModels(llm).score(ScoreRequest(step, screen("Insertion Sort", "Selection Sort"), screen("Heap Sort"), listOf("scroll down", "scroll down"),
+            seenDuringStep = listOf(screen("Bubble Sort", "Quick Sort"), screen("Merge Sort"))))
+
+        val prompt = prompts.single()
+        assertTrue(prompt, prompt.contains("Screens seen during this step"))
+        assertTrue(prompt, prompt.contains("Screen 1: Bubble Sort | Quick Sort"))
+        assertTrue(prompt, prompt.contains("Screen 2: Merge Sort"))
+        assertTrue("the earlier screens come before the current one", prompt.indexOf("Merge Sort") < prompt.lastIndexOf("Heap Sort"))
+    }
+
+    @Test
+    fun `no seen screens adds nothing to the prompt`() {
+        assertEquals(null, ScoreRequest(PlanStep(1, "g", "o"), null, screen("A"), emptyList()).renderSeenDuringStep())
+    }
+}

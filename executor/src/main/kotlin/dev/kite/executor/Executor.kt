@@ -119,6 +119,10 @@ class Executor(
         val actions = mutableListOf<ActionRecord>()
         val history = mutableListOf<String>()
         val seen = mutableMapOf<String, Int>()
+        // Distinct screens reached by this step's actions, oldest first. The scorer gets the ones between the step's
+        // first screen and the current one, so an outcome spread over a scrolled list still counts.
+        val reached = LinkedHashMap<String, Screen>()
+        fun seenBefore(current: Screen) = reached.values.filter { it.signature() != current.signature() && it.signature() != before.signature() }.takeLast(MAX_SEEN_SCREENS)
         var current = before
         var verdict = StepVerdict.UNCERTAIN
         var probability: Double? = null
@@ -151,7 +155,7 @@ class Executor(
 
             if (decision.done) {
                 val score = recorder.timed("$tag score", { sc -> "${sc.value.model} scored %.2f".format(sc.value.probability) + (if (sc.escalated) " [escalated: ${sc.primaryNote ?: "primary unsure"}]" else "") + (sc.value.reasoning?.let { r -> ": $r" } ?: "") }) {
-                    router.score(ScoreRequest(resolvedStep, before, current, history.toList(), testName), budget)
+                    router.score(ScoreRequest(resolvedStep, before, current, history.toList(), testName, seenBefore(current)), budget)
                 }
                 if (score.escalated) escalations++
                 probability = score.value.probability; scoredBy = score.value.model; scoreReasoning = score.value.reasoning; warnings = score.value.minorIssues
@@ -201,10 +205,11 @@ class Executor(
 
             val after = recorder.timed("$tag read screen", { "${it.elements.size} elements" }) { session.readScreen() }
             current = after
+            reached.putIfAbsent(after.signature(), after)
             // Score even when the action reported a failure: a "failed" type often did enter the text and move the app on.
 
             val score = recorder.timed("$tag score", { sc -> "${sc.value.model} scored %.2f".format(sc.value.probability) + (if (sc.escalated) " [escalated: ${sc.primaryNote ?: "primary unsure"}]" else "") + (sc.value.reasoning?.let { r -> ": $r" } ?: "") }) {
-                router.score(ScoreRequest(resolvedStep, before, after, history.toList(), testName), budget)
+                router.score(ScoreRequest(resolvedStep, before, after, history.toList(), testName, seenBefore(after)), budget)
             }
             if (score.escalated) escalations++
             probability = score.value.probability; scoredBy = score.value.model; scoreReasoning = score.value.reasoning; warnings = score.value.minorIssues
@@ -259,5 +264,8 @@ class Executor(
 
     private companion object {
         const val STUCK_AFTER = 3
+
+        // Enough for a long scrolled list; each screen adds up to 40 lines of text to the scoring prompt.
+        const val MAX_SEEN_SCREENS = 6
     }
 }

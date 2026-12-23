@@ -85,6 +85,10 @@ class LlmModels(
         val system = """
             You judge one step of a mobile app test from the screen after the actions.
             When the goal is a change, compare the screen before with the screen after.
+            The screen before, the screens seen during this step (when given) and the screen after are everything this
+            step saw. When the outcome is about content, such as items in a list, it is reached if every part appeared
+            on any of them. Do not lower goal_achieved because the parts were never on screen at the same time: a list
+            that needs scrolling never shows everything at once.
             Answer three separate questions:
             1. goal_achieved (0.0 to 1.0): did the action work, and is the app now on the screen or in the state that the
                step's goal leads to? Judge this from the goal alone. Do not lower it because a detail of the expected
@@ -105,6 +109,7 @@ class LlmModels(
             appendLine()
             // Outcomes like "the currencies are swapped" can only be judged against where the step started.
             request.before?.let { appendLine("Screen elements before the actions:"); appendLine(it.render()); appendLine() }
+            request.renderSeenDuringStep()?.let { appendLine("Screens seen during this step, oldest first (text only):"); appendLine(it); appendLine() }
             appendLine("Screen elements after the actions (the screenshot shows this screen):")
             append(request.after.render())
         }
