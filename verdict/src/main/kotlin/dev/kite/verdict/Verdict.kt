@@ -15,7 +15,7 @@ data class FinalVerdict(val verdict: TestVerdict, val reasons: List<String>)
  * Decides step and test results. The order is fixed: infrastructure problems first,
  * then backend checks (which no model can override), then step scores.
  */
-class VerdictEngine(private val thresholds: Thresholds) {
+class VerdictEngine(val thresholds: Thresholds) {
 
     fun judgeStep(probability: Double): StepVerdict = when {
         probability >= thresholds.pass -> StepVerdict.PASSED

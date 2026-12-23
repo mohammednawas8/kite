@@ -95,7 +95,9 @@ class LlmModels(
             Answer three separate questions:
             1. goal_achieved (0.0 to 1.0): did the action work, and is the app now on the screen or in the state that the
                step's goal leads to? Judge this from the goal alone. Do not lower it because a detail of the expected
-               outcome is absent. If the evidence is missing or ambiguous, give a low number.
+               outcome is absent. If the evidence is missing or ambiguous, give a low number. When the screen shows that
+               state, answer 1.0: anything below 0.95 fails the step, so use it only for a specific doubt that your
+               reasoning names, never because one screenshot cannot prove more.
             2. critical_mismatch (true or false): does the expected outcome name an amount, a limit, an error message,
                a money movement or a security check that is missing or wrong on screen?
             3. detail_mismatches (list): anything else the expected outcome names that is missing or different on screen,

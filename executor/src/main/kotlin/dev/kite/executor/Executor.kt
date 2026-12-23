@@ -220,7 +220,9 @@ class Executor(
             if (times >= STUCK_AFTER) {
                 verdict = StepVerdict.FAILED
                 // Not an app freeze: the app is fine, but nothing Kite did moved it towards the expected outcome.
-                note = "no progress: the screen stayed the same over $times actions and the expected outcome is not on it"
+                // Name the score: "not on it" was wrong whenever the check saw the outcome but scored just under the bar.
+                note = "no progress: the screen stayed the same over $times actions; the last check scored %.2f, below the %.2f needed to pass"
+                    .format(score.value.probability, verdicts.thresholds.pass)
                 break@loop
             }
             if (attempt == limits.maxActionsPerStep) {
