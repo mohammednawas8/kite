@@ -1,0 +1,28 @@
+key: business-cashout
+name: Business Cashout
+labels:
+  - android
+  - ios
+  - smoke
+priority: high
+timeout: 5m
+setup_hooks:
+  - generate-phone-number
+  - create-business-user
+  - topup-balance:
+      amount: 500
+teardown_hooks:
+  - delete-business-user
+instructions: |-
+  Enter {{phone_number}} and tap Continue.
+  Tap Cash out.
+  Enter "200" and tap Cash out now.
+  Check that the screen shows AED 200.
+checks:
+  - hook: get-cashout
+    expect:
+      status: PENDING
+      amount: 200
+  - hook: get-balance
+    expect:
+      available: 300

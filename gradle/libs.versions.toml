@@ -1,0 +1,7 @@
+[versions]
+snakeyaml = "2.2"
+jackson = "2.17.2"
+
+[libraries]
+snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }

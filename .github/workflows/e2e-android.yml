@@ -1,0 +1,299 @@
+name: Kite E2E (Android)
+
+# Reusable workflow: any app repository calls it to run its Kite tests on several GitHub runners at once.
+#
+# The caller builds its own APK, uploads it as an artifact, and calls this workflow:
+#
+#   jobs:
+#     build:
+#       ...                                   # builds the APK and runs actions/upload-artifact with name: app-apk
+#     e2e:
+#       needs: build
+#       permissions:
+#         contents: write                     # the shared test queue creates git refs under refs/kite/
+#       uses: OWNER/kite/.github/workflows/e2e-android.yml@v0.1.0
+#       with:
+#         apk-artifact: app-apk
+#         apk-dir: app/build/outputs/apk/debug   # where kite.yaml's app.path expects the APK
+#         label: android-smoke
+#       secrets: inherit                      # GEMINI_API_KEY or ANTHROPIC_API_KEY, JEV_API_KEY, optional KITE_REPO_TOKEN
+#
+# How tests are shared: every runner has the same test list and takes the next free test from a queue, so a runner
+# that finishes early keeps taking tests while a slow one is still busy. The queue is a set of git refs,
+# refs/kite/<run>/<test>, in the calling repository; the report job deletes them.
+
+on:
+  workflow_call:
+    inputs:
+      apk-artifact:
+        description: 'Name of the artifact holding the APK under test'
+        type: string
+        required: true
+      apk-dir:
+        description: 'Folder the APK is downloaded to, relative to the repository root (matches app.path in kite.yaml)'
+        type: string
+        required: true
+      label:
+        description: 'Run the tests with this label, e.g. android-smoke'
+        type: string
+        required: true
+      config:
+        description: 'Path of kite.yaml'
+        type: string
+        default: kite.yaml
+      results-dir:
+        description: 'Kite results folder (output_dir in kite.yaml, relative to the repository root)'
+        type: string
+        default: kite-results
+      runners:
+        description: 'Number of runners, one emulator each'
+        type: number
+        default: 3
+      runs-on:
+        description: 'Runner label for the test jobs; needs x86_64 Linux with KVM (ubuntu-latest, or e.g. blacksmith-4vcpu-ubuntu-2404)'
+        type: string
+        default: ubuntu-latest
+      api-level:
+        description: 'Android API level of the emulator'
+        type: number
+        default: 35
+      emulator-target:
+        description: 'System image target: default, google_apis or google_apis_playstore'
+        type: string
+        default: google_apis
+      emulator-profile:
+        description: 'Emulator hardware profile, e.g. pixel_6'
+        type: string
+        default: pixel_6
+      kite-repository:
+        description: 'Repository that publishes Kite releases'
+        type: string
+        default: mohammednawas8/kite
+      kite-version:
+        description: 'Kite release tag to install'
+        type: string
+        default: v0.1.0
+      agent-device-version:
+        description: 'agent-device npm version'
+        type: string
+        default: 0.22.7
+      timeout-minutes:
+        description: 'Time limit for each test runner'
+        type: number
+        default: 90
+    secrets:
+      GEMINI_API_KEY:
+        required: false
+      ANTHROPIC_API_KEY:
+        required: false
+      JEV_API_KEY:
+        required: false
+      KITE_REPO_TOKEN:
+        description: 'Reads the Kite repository releases; not needed when that repository is public'
+        required: false
+
+jobs:
+  queue:
+    name: Plan runners
+    runs-on: ubuntu-latest
+    outputs:
+      runners: ${{ steps.list.outputs.runners }}
+    steps:
+      - id: list
+        env:
+          RUNNERS: ${{ inputs.runners }}
+        run: |
+          if ! [ "$RUNNERS" -ge 1 ] 2>/dev/null; then echo "::error::runners must be at least 1, not '$RUNNERS'"; exit 1; fi
+          echo "runners=$(seq -s, 1 "$RUNNERS" | sed 's/.*/[&]/')" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Runner ${{ matrix.runner }}
+    needs: queue
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: write   # the shared test queue creates refs under refs/kite/
+    strategy:
+      fail-fast: false  # one broken runner must not cancel the others
+      matrix:
+        runner: ${{ fromJSON(needs.queue.outputs.runners) }}
+    steps:
+      - name: Checkout tests, plans and hooks
+        uses: actions/checkout@v4
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.apk-artifact }}
+          path: ${{ inputs.apk-dir }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Install Kite ${{ inputs.kite-version }}
+        env:
+          GH_TOKEN: ${{ secrets.KITE_REPO_TOKEN || github.token }}
+          KITE_REPOSITORY: ${{ inputs.kite-repository }}
+          KITE_VERSION: ${{ inputs.kite-version }}
+        run: |
+          set -euo pipefail
+          gh release download "$KITE_VERSION" --repo "$KITE_REPOSITORY" --pattern 'kite-*.zip' --dir "$RUNNER_TEMP/kite-zip"
+          unzip -q "$RUNNER_TEMP"/kite-zip/kite-*.zip -d "$RUNNER_TEMP/kite-unzipped"
+          # The zip holds one folder, kite-<version>/, with bin/ and lib/.
+          mkdir -p "$HOME/.kite-cli" && cp -R "$RUNNER_TEMP"/kite-unzipped/kite-*/. "$HOME/.kite-cli/"
+          echo "$HOME/.kite-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install agent-device
+        run: npm install -g "agent-device@${{ inputs.agent-device-version }}"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache emulator image
+        id: avd-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: kite-avd-${{ inputs.api-level }}-${{ inputs.emulator-target }}-${{ inputs.emulator-profile }}-x86_64-v1
+
+      - name: Create emulator snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api-level }}
+          arch: x86_64
+          target: ${{ inputs.emulator-target }}
+          profile: ${{ inputs.emulator-profile }}
+          avd-name: kite
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: echo "Snapshot created"
+
+      - name: Run tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          KITE_RUNNER: ${{ matrix.runner }}
+        with:
+          api-level: ${{ inputs.api-level }}
+          arch: x86_64
+          target: ${{ inputs.emulator-target }}
+          profile: ${{ inputs.emulator-profile }}
+          avd-name: kite
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          # One line: the action runs each line in its own shell. Kite's exit code is kept in a file, because the
+          # report job decides whether the run passed, not a single runner.
+          script: kite run --config "${{ inputs.config }}" --label "${{ inputs.label }}" --platform android --serial emulator-5554 --queue github; echo $? > kite-exit-code.txt
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kite-results-${{ matrix.runner }}
+          path: |
+            ${{ inputs.results-dir }}
+            kite-exit-code.txt
+          retention-days: 7
+          if-no-files-found: warn
+
+  report:
+    name: Report and verdict
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # deletes the queue's refs
+    steps:
+      - name: Checkout tests
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Install Kite ${{ inputs.kite-version }}
+        env:
+          GH_TOKEN: ${{ secrets.KITE_REPO_TOKEN || github.token }}
+          KITE_REPOSITORY: ${{ inputs.kite-repository }}
+          KITE_VERSION: ${{ inputs.kite-version }}
+        run: |
+          set -euo pipefail
+          gh release download "$KITE_VERSION" --repo "$KITE_REPOSITORY" --pattern 'kite-*.zip' --dir "$RUNNER_TEMP/kite-zip"
+          unzip -q "$RUNNER_TEMP"/kite-zip/kite-*.zip -d "$RUNNER_TEMP/kite-unzipped"
+          mkdir -p "$HOME/.kite-cli" && cp -R "$RUNNER_TEMP"/kite-unzipped/kite-*/. "$HOME/.kite-cli/"
+          echo "$HOME/.kite-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Download every runner's results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: kite-results-*
+          path: runner-results
+
+      - name: Merge reports
+        id: merge
+        run: |
+          set +e
+          kite report merge --config "${{ inputs.config }}" --out kite-report --label "${{ inputs.label }}" --platform android runner-results/*
+          echo "exit-code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kite-report
+          path: kite-report
+          retention-days: 14
+
+      - name: Write job summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          f = pathlib.Path("kite-report/summary.json")
+          if not f.exists():
+              print("## Kite tests\n\nNo report was produced.")
+              raise SystemExit
+          s = json.loads(f.read_text())
+          print(f"## Kite tests: {s['passed']} / {s['total']} passed\n")
+          print(f"Failed: {s['failed']} · Infra errors: {s['infraErrors']} · Passed only after a retry: {s['passedAfterRetry']}\n")
+          print("| Test | Attempt | Device | Result | Time | Reason |\n|---|---|---|---|---|---|")
+          for t in s["tests"]:
+              reason = (t["reasons"] or [""])[0].replace("|", "/")[:160]
+              print(f"| {t['key']} | {t['attempt']} | {t.get('device') or ''} | {t['verdict']} | {t['durationMillis'] // 1000}s | {reason} |")
+          PY
+
+      - name: Delete the queue's refs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/git/matching-refs/kite/${{ github.run_id }}-${{ github.run_attempt }}/" --jq '.[].ref' \
+            | while read -r ref; do gh api -X DELETE "repos/${{ github.repository }}/git/${ref}" || true; done
+
+      - name: Verdict
+        # 0 all passed · 1 a test failed · 2 infra error (a device, a model, a runner, or a test nobody finished)
+        env:
+          KITE_EXIT: ${{ steps.merge.outputs.exit-code }}
+        run: exit "${KITE_EXIT:-2}"   # no exit code means the merge never ran: an infra error

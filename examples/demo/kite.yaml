@@ -1,0 +1,24 @@
+# Demo config: runs the built-in fake app with offline models. No device or API key needed:
+#   kite run --config examples/demo/kite.yaml
+platform: android
+app:
+  id: com.example.demo
+  version: demo
+  reinstall_each_test: true
+tests_dir: e2e/tests
+output_dir: kite-results
+driver: fake
+models:
+  decision: heuristic
+thresholds:
+  pass: 0.95
+  fail: 0.2
+recording:
+  video: false
+hooks:
+  generate-phone-number: ./hooks/generate-phone-number.sh
+  create-business-user: ./hooks/create-business-user.sh
+  topup-balance: ./hooks/topup-balance.sh
+  get-cashout: ./hooks/get-cashout.sh
+  get-balance: ./hooks/get-balance.sh
+  delete-business-user: ./hooks/delete-business-user.sh

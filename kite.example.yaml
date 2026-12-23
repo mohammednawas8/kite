@@ -1,0 +1,54 @@
+# Kite config for a real app on a local emulator/simulator.
+# Copy to kite.yaml in your app repo (or anywhere) and adjust. Paths are relative to this file.
+
+platform: android            # android or ios (override with --platform)
+device: Pixel_8_API_35       # emulator/simulator name; remove to let agent-device pick one
+
+app:
+  id: com.example.app.staging  # Android package name or iOS bundle id
+  path: app/build/outputs/apk/staging/debug/app-staging-debug.apk   # APK or simulator .app; remove if already installed
+  version: local             # recorded with results and plans (e.g. a commit hash)
+  reinstall_each_test: true  # clean app data for every test
+
+tests_dir: e2e/tests         # test files; plans are saved next to them as <key>.plan.yaml
+output_dir: kite-results     # reports, screenshots, videos
+
+driver: agent-device         # agent-device, or fake for the built-in demo app
+agent_device:
+  binary: agent-device       # npm i -g agent-device (needs Node.js 22.12+)
+
+models:
+  decision: jev              # jev: LLM picks actions, Jev scores each step | llm: LLM does both | heuristic: offline dry runs
+  explain_failures: true     # LLM explanation in failed reports (never changes the verdict)
+  llm:                       # claude-* models use Anthropic, gemini-* models use Google
+    model: claude-haiku-5-5          # picks each action; scores when Jev is unsure
+    planner_model: claude-sonnet-5-5 # planning (runs once per test, then cached)
+    # Gemini instead: model: gemini-3.5-flash-lite (planner_model then defaults to the same model)
+    # api_key_env: MY_KEY            # default: ANTHROPIC_API_KEY, or GEMINI_API_KEY for gemini-* models
+  jev:                       # TypeSafe System One API; scores each step
+    model: jev-latest                # or pin a version, e.g. jev-1.16.0
+    api_key_env: JEV_API_KEY
+    # endpoint: https://api.typesafe.ai/v1/systemone   (default)
+
+thresholds:                  # step scores: >= pass passes, <= fail fails, between escalates
+  pass: 0.95
+  fail: 0.2
+
+limits:
+  max_actions_per_step: 6
+  max_steps_per_test: 40
+  max_llm_calls_per_test: 80 # spending guard per test
+
+retries: 0                   # extra runs for a test that fails or hits an infra error; it passes if any attempt passes
+parallel: 1                  # devices running tests at once (Android). Above 1, Kite starts that many read-only copies of `device` and stops them after
+
+recording:
+  video: true                # needs a driver that records (agent-device does)
+
+hooks:                       # name -> command. Hooks print a JSON object on stdout.
+  generate-phone-number: ./e2e/hooks/generate-phone-number.sh
+  create-business-user: ./e2e/hooks/create-business-user.sh
+  topup-balance: ./e2e/hooks/topup-balance.sh
+  get-cashout: ./e2e/hooks/get-cashout.sh
+  get-balance: ./e2e/hooks/get-balance.sh
+  delete-business-user: ./e2e/hooks/delete-business-user.sh

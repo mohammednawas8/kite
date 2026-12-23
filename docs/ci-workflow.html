@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kite on GitHub Actions</title>
+<meta name="claude:search" content="The GitHub Actions workflow for running Kite end-to-end tests in parallel on several runners that share one test queue. One diagram shows the build job, a matrix of five test runners with their six steps, the shared queue and a final report job, followed by short notes on how the queue works, the practices built in, and what is still needed before a first run. A CI pipeline diagram, also called a workflow or work-queue design.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: one wide left-to-right pipeline figure, then three short columns of notes. */
+  :root {
+    --bg: #f6f7f5;
+    --surface: #ffffff;
+    --ink: #1b2422;
+    --muted: #5d6b67;
+    --line: #c9d1cd;
+    --accent: #0b7a6e;
+    --accent-soft: #dff1ee;
+    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121816; --surface: #1a2220; --ink: #e6ece9; --muted: #9aa8a3;
+      --line: #36423f; --accent: #5fcfc0; --accent-soft: #17332f;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121816; --surface: #1a2220; --ink: #e6ece9; --muted: #9aa8a3;
+    --line: #36423f; --accent: #5fcfc0; --accent-soft: #17332f;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--font-body); font-size: 16px; line-height: 1.55;
+  }
+  main { max-width: 1180px; margin: 0 auto; padding: 40px 20px 64px; display: grid; gap: 32px; }
+  header { display: grid; gap: 8px; max-width: 68ch; }
+  h1 { font-size: 1.75rem; font-weight: 600; margin: 0; text-wrap: balance; }
+  h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 8px; text-wrap: balance; }
+  p { margin: 0; }
+  .lede { color: var(--muted); }
+  figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .scroll { overflow-x: auto; }
+  svg { display: block; width: 100%; min-width: 900px; height: auto; color: var(--ink); font-family: var(--font-body); }
+  figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 12px; max-width: 80ch; }
+  .box { fill: var(--surface); stroke: currentColor; stroke-width: 1.2; }
+  .group { fill: none; stroke: var(--line); stroke-width: 1.2; }
+  .kite { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.4; }
+  .dashed { fill: var(--surface); stroke: currentColor; stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .flow { stroke: currentColor; stroke-width: 1.4; fill: none; }
+  .t { fill: currentColor; font-size: 13px; }
+  .th { fill: currentColor; font-size: 13.5px; font-weight: 600; }
+  .ts { fill: var(--muted); font-size: 12px; }
+  .tm { fill: currentColor; font-size: 12px; font-family: var(--font-mono); }
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+  .notes section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  ul { margin: 0; padding-left: 1.1em; display: grid; gap: 8px; }
+  li::marker { color: var(--accent); }
+  code { font-family: var(--font-mono); font-size: 0.9em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+  .open { border-left: 3px solid var(--accent); padding: 4px 0 4px 16px; max-width: 72ch; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Kite on GitHub Actions</h1>
+    <p class="lede">Build the app once, let five runners take tests from one shared queue until it is empty, then merge everything into one report and one result. A runner that finishes a test early simply takes the next one. The two green steps are the ones Kite itself provides.</p>
+  </header>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1150 610" role="img" aria-label="A trigger starts one build job. Its APK goes to a matrix of five runners. Each runner checks out the app repo, downloads the APK, installs Kite, boots an emulator, then keeps taking the next free test from a shared queue until none are left, and uploads its results. A final job merges the five result folders into one report and one exit code, and clears the queue.">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+        </marker>
+      </defs>
+
+      <!-- Trigger -->
+      <rect class="box" x="20" y="268" width="150" height="64" rx="8"/>
+      <text class="th" x="36" y="294">Trigger</text>
+      <text class="ts" x="36" y="314">PR, schedule, manual</text>
+
+      <line class="flow" x1="170" y1="300" x2="218" y2="300" marker-end="url(#arrow)"/>
+
+      <!-- Build -->
+      <rect class="box" x="220" y="250" width="180" height="100" rx="8"/>
+      <text class="th" x="236" y="276">Job 1 · Build APK</text>
+      <text class="ts" x="236" y="298">once per run</text>
+      <text class="ts" x="236" y="318">any runner</text>
+      <text class="ts" x="236" y="338">uploads the APK</text>
+
+      <line class="flow" x1="400" y1="300" x2="448" y2="300" marker-end="url(#arrow)"/>
+      <text class="ts" x="424" y="291" text-anchor="middle">APK</text>
+
+      <!-- Matrix -->
+      <rect class="group" x="450" y="20" width="360" height="570" rx="10"/>
+      <text class="th" x="466" y="44">Job 2 · Run tests</text>
+      <text class="ts" x="466" y="62">matrix of 5 runners, one emulator each, fail-fast off</text>
+
+      <rect class="box" x="466" y="76" width="328" height="304" rx="8"/>
+      <text class="th" x="480" y="98">Runner 1</text>
+
+      <rect class="box" x="480" y="110" width="300" height="38" rx="6"/>
+      <text class="t" x="492" y="134">1  Check out app repo: tests, plans, hooks</text>
+
+      <rect class="box" x="480" y="154" width="300" height="38" rx="6"/>
+      <text class="t" x="492" y="178">2  Download the APK</text>
+
+      <rect class="kite" x="480" y="198" width="300" height="38" rx="6"/>
+      <text class="t" x="492" y="222">3  Install Kite (pinned release) + agent-device</text>
+
+      <rect class="box" x="480" y="242" width="300" height="38" rx="6"/>
+      <text class="t" x="492" y="266">4  Boot emulator: KVM, cached image, no window</text>
+
+      <rect class="kite" x="480" y="286" width="300" height="38" rx="6"/>
+      <text class="tm" x="492" y="310">5  kite run --label … --queue github</text>
+
+      <rect class="box" x="480" y="330" width="300" height="38" rx="6"/>
+      <text class="t" x="492" y="354">6  Upload results, even after a failure</text>
+
+      <rect class="box" x="466" y="394" width="328" height="36" rx="8"/>
+      <text class="t" x="480" y="417">Runner 2 · same six steps</text>
+      <rect class="box" x="466" y="438" width="328" height="36" rx="8"/>
+      <text class="t" x="480" y="461">Runner 3</text>
+      <rect class="box" x="466" y="482" width="328" height="36" rx="8"/>
+      <text class="t" x="480" y="505">Runner 4</text>
+      <rect class="box" x="466" y="526" width="328" height="36" rx="8"/>
+      <text class="t" x="480" y="549">Runner 5</text>
+
+      <line class="flow" x1="810" y1="300" x2="898" y2="300" marker-end="url(#arrow)"/>
+      <text class="ts" x="854" y="291" text-anchor="middle">5 result folders</text>
+
+      <!-- Timing cache -->
+      <rect class="dashed" x="900" y="90" width="230" height="60" rx="8"/>
+      <text class="th" x="916" y="115">Shared test queue</text>
+      <text class="ts" x="916" y="135">one claim per test, kept in GitHub</text>
+
+      <line class="flow" x1="900" y1="120" x2="812" y2="120" marker-end="url(#arrow)"/>
+      <text class="ts" x="856" y="111" text-anchor="middle">next free</text>
+      <text class="ts" x="856" y="137" text-anchor="middle">test</text>
+
+      <line class="flow" x1="960" y1="230" x2="960" y2="152" marker-end="url(#arrow)"/>
+      <text class="ts" x="970" y="195">clears it at the end</text>
+
+      <!-- Report -->
+      <rect class="box" x="900" y="230" width="230" height="140" rx="8"/>
+      <text class="th" x="916" y="256">Job 3 · Report and verdict</text>
+      <text class="ts" x="916" y="278">runs even if a runner failed</text>
+      <text class="t" x="916" y="304">Merge into one report</text>
+      <text class="t" x="916" y="326">One exit code for the run:</text>
+      <text class="tm" x="916" y="350">0 pass · 1 fail · 2 infra</text>
+
+      <line class="flow" x1="1015" y1="370" x2="1015" y2="398" marker-end="url(#arrow)"/>
+
+      <rect class="box" x="900" y="400" width="230" height="64" rx="8"/>
+      <text class="th" x="916" y="426">Where people see it</text>
+      <text class="ts" x="916" y="446">Slack, job summary, report files</text>
+    </svg>
+    </div>
+    <figcaption>The build happens once and every runner reuses its APK. No test is assigned in advance: a runner claims the next free test, runs it, and comes back for another, so a runner with quick tests does more of them. The last job is the only place that decides whether the run passed.</figcaption>
+  </figure>
+
+  <div class="notes">
+    <section>
+      <h2>How the queue works</h2>
+      <ul>
+        <li><strong>Every runner has the same test list</strong>, because all of them check out the same commit. Nothing is split up front.</li>
+        <li><strong>A runner takes a test by claiming it.</strong> The claim is a small named marker in the repository that GitHub lets only one runner create, so each test runs on exactly one runner.</li>
+        <li><strong>A free runner always takes the next test.</strong> One with five quick tests and one with a single long test finish at about the same time.</li>
+        <li><strong>A runner whose emulator fails gives its test back</strong> and stops, so the others pick it up.</li>
+        <li><strong>The last job checks completeness.</strong> A test that no runner finished is reported as an infra error, never left out.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Practices built in</h2>
+      <ul>
+        <li><strong>Fail-fast off.</strong> One red runner does not cancel the other four.</li>
+        <li><strong>Results always uploaded</strong>, so a failed or crashed runner still leaves its reports and videos.</li>
+        <li><strong>Three outcomes kept apart:</strong> passed, failed, infra error. A broken emulator never shows up as a failed test.</li>
+        <li><strong>The verdict has one owner.</strong> A runner never fails the run by itself; the last job judges the merged result.</li>
+        <li><strong>Pinned versions</strong> of Kite, agent-device and the emulator image, so a run is repeatable.</li>
+        <li><strong>Cached emulator image and cached Kite</strong>, so setup takes seconds after the first run.</li>
+        <li><strong>Secrets only where used:</strong> the model and scoring keys reach the test job and nothing else.</li>
+        <li><strong>Unique phone numbers per runner:</strong> each runner's number goes into the numbers its hooks generate.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Built, and still needed</h2>
+      <ul>
+        <li><strong>Built in Kite:</strong> the shared queue (<code>--queue github</code>), <code>kite report merge</code>, <code>--serial</code> for an emulator the runner already started, and the installable zip.</li>
+        <li><strong>Built in the Android repo:</strong> <code>kite-tests.yml</code> and the Kite install step, both uncommitted. Manual trigger only for now.</li>
+        <li><strong>Needed before the first run:</strong> Kite in a GitHub repository with a release; three secrets (Kite repo token, Gemini key, Jev key); and the workflow pushed.</li>
+        <li><strong>Not yet proven:</strong> nothing here has run on GitHub. The first run will show whether hosted runners reach staging and whether the app behaves on an x86 emulator.</li>
+      </ul>
+    </section>
+  </div>
+
+  <p class="open"><strong>One known limit of this queue.</strong> A runner that dies outright keeps its claim, so the test it was running is reported as an infra error instead of moving to another runner. Re-running the failed jobs covers it. A queue with claim time-outs, such as Amazon SQS, would move the test automatically; that needs a new AWS role for the runners.</p>
+</main>
+</body>
+</html>
