@@ -9,9 +9,9 @@ This version covers **local runs** only: tests run on your machine, on one devic
 ## Quick start
 
 ```bash
-# 1. Build (JDK 17+; the wrapper downloads Gradle the first time)
-./gradlew :cli:installDist
-alias kite="$PWD/cli/build/install/kite/bin/kite"
+# 1. Build (Go 1.27+). The result is one file with nothing else to install.
+make build
+alias kite="$PWD/build/kite"
 
 # 2. Try the pipeline without a device or API key (built-in fake app, offline models)
 kite run --config examples/demo/kite.yaml
@@ -99,26 +99,28 @@ kite (cli)
      └─ reporter               report.html / report.json, plus an LLM explanation for failures
 ```
 
-| Module | Responsibility |
+| Package | Responsibility |
 |---|---|
-| `spec` | Test format, plan files, `{{variables}}`, `kite.yaml` |
-| `driver-api` | Kite's own `Screen`, `Element`, `Action` types and the `Driver` / `Session` interfaces. No framework types. |
-| `driver-agent-device` | `AgentDeviceDriver`: runs `agent-device <cmd> --session <id> --json` |
-| `driver-fake` | In-memory demo app for tests and dry runs |
-| `models` | `PlannerModel`, `DecisionModel`, `StepScorer`, `Explainer`; LLM (Anthropic), Jev and offline heuristic versions; `ModelRouter`; per-test call budget |
-| `hooks` | Setup, check and teardown hooks |
-| `planner` | Plans tests and caches plans next to the test files |
-| `executor` | The step loop: read screen, decide, act, score; stuck and timeout detection |
-| `verdict` | Step and test verdicts. A failed backend check always fails the test. |
-| `recorder` | Screenshots before and after each step, element lists, `actions.jsonl` (by stable element key, for replay), video |
-| `reporter` | Per-test and summary reports |
-| `runner` | Runs tests end to end and builds models from config |
-| `cli` | The `kite` command |
+| `cmd/kite` | The `kite` command |
+| `internal/spec` | Test format, plan files, `{{variables}}`, `kite.yaml` |
+| `internal/driver` | Kite's own `Screen`, `Element`, `Action` types and the `Driver` / `Session` interfaces. No tool's own types. |
+| `internal/driver/agentdevice` | Runs `agent-device <cmd> --session <id> --json` |
+| `internal/driver/fake` | In-memory demo app for tests and dry runs |
+| `internal/models` | Planning, actions, scores and explanations: LLM (Anthropic, Gemini), Jev and offline versions; the router and the per-test call budget. Prompts are in `prompts/`. |
+| `internal/hooks` | Setup, check and teardown hooks |
+| `internal/planner` | Plans tests and caches plans next to the test files |
+| `internal/executor` | The step loop: read screen, decide, act, score; stuck and timeout detection |
+| `internal/verdict` | Step and test verdicts. A failed backend check always fails the test. |
+| `internal/recorder` | Screenshots before and after each step, element lists, `actions.jsonl` (by stable element key, for replay), video |
+| `internal/reporter` | Per-test and summary reports |
+| `internal/runner` | Runs tests end to end, on one device or several |
+
+`make test` runs the tests. `make dist VERSION=0.2.0` builds one zip per platform for a release.
 
 ### Swapping the device framework
 
-Everything outside `driver-*` uses only the types in `driver-api`. To add Maestro, Appium or another tool,
-write a `Driver` that translates its screens and actions, register it in `cli/Main.kt`, and set `driver:` in
+Everything outside `internal/driver/*` uses only the types in `internal/driver`. To add Maestro, Appium or another
+tool, write a `Driver` that translates its screens and actions, register it in `cmd/kite/main.go`, and set `driver:` in
 `kite.yaml`. Plans and replay logs store an element's test id or role+text, never a framework ref, so they keep
 working after a swap.
 
@@ -175,7 +177,7 @@ its test back and stops. The job needs `GITHUB_TOKEN` with `contents: write`.
 `kite report merge --out <dir> --label <label> <results-dir> ...` joins the runners' result folders into one report
 and one exit code. A test that no runner finished is an infra error, never missing.
 
-`kite run --serial emulator-5554` uses a device that is already running. `./gradlew :cli:distZip` builds the zip a
+`kite run --serial emulator-5554` uses a device that is already running. `make dist` builds the zips a
 runner installs. Any repository can run its tests on GitHub Actions with the reusable workflow `.github/workflows/e2e-android.yml`.
 
 Make screens testable: Kite reads the accessibility tree, so give interactive elements a Compose `testTag`

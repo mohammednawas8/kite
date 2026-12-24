@@ -1,0 +1,5 @@
+Output rules. They are strict; a reply that breaks one is rejected:
+- Reply with exactly one JSON object and nothing else: no code fences, no text before or after it.
+- Use only the keys shown above, with double quotes around every key and every string.
+- never put a raw double quote inside a string. To quote on-screen text, use single quotes: 'Continue'.
+- No line breaks inside a string, no trailing commas, no comments.

@@ -11,7 +11,7 @@ name: Kite E2E (Android)
 #       needs: build
 #       permissions:
 #         contents: write                     # the shared test queue creates git refs under refs/kite/
-#       uses: OWNER/kite/.github/workflows/e2e-android.yml@v0.1.0
+#       uses: OWNER/kite/.github/workflows/e2e-android.yml@v0.2.0
 #       with:
 #         apk-artifact: app-apk
 #         apk-dir: app/build/outputs/apk/debug   # where kite.yaml's app.path expects the APK
@@ -72,7 +72,7 @@ on:
       kite-version:
         description: 'Kite release tag to install'
         type: string
-        default: v0.1.0
+        default: v0.2.0
       agent-device-version:
         description: 'agent-device npm version'
         type: string
@@ -127,12 +127,6 @@ jobs:
           name: ${{ inputs.apk-artifact }}
           path: ${{ inputs.apk-dir }}
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: zulu
-          java-version: '17'
-
       - name: Install Kite ${{ inputs.kite-version }}
         env:
           GH_TOKEN: ${{ secrets.KITE_REPO_TOKEN || github.token }}
@@ -140,11 +134,9 @@ jobs:
           KITE_VERSION: ${{ inputs.kite-version }}
         run: |
           set -euo pipefail
-          gh release download "$KITE_VERSION" --repo "$KITE_REPOSITORY" --pattern 'kite-*.zip' --dir "$RUNNER_TEMP/kite-zip"
-          unzip -q "$RUNNER_TEMP"/kite-zip/kite-*.zip -d "$RUNNER_TEMP/kite-unzipped"
-          # The zip holds one folder, kite-<version>/, with bin/ and lib/.
-          mkdir -p "$HOME/.kite-cli" && cp -R "$RUNNER_TEMP"/kite-unzipped/kite-*/. "$HOME/.kite-cli/"
-          echo "$HOME/.kite-cli/bin" >> "$GITHUB_PATH"
+          gh release download "$KITE_VERSION" --repo "$KITE_REPOSITORY" --pattern 'kite-*-linux-amd64.zip' --dir "$RUNNER_TEMP/kite-zip"
+          unzip -q "$RUNNER_TEMP"/kite-zip/kite-*.zip -d "$HOME/.kite-cli"
+          echo "$HOME/.kite-cli" >> "$GITHUB_PATH"
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -227,12 +219,6 @@ jobs:
       - name: Checkout tests
         uses: actions/checkout@v4
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: zulu
-          java-version: '17'
-
       - name: Install Kite ${{ inputs.kite-version }}
         env:
           GH_TOKEN: ${{ secrets.KITE_REPO_TOKEN || github.token }}
@@ -240,10 +226,9 @@ jobs:
           KITE_VERSION: ${{ inputs.kite-version }}
         run: |
           set -euo pipefail
-          gh release download "$KITE_VERSION" --repo "$KITE_REPOSITORY" --pattern 'kite-*.zip' --dir "$RUNNER_TEMP/kite-zip"
-          unzip -q "$RUNNER_TEMP"/kite-zip/kite-*.zip -d "$RUNNER_TEMP/kite-unzipped"
-          mkdir -p "$HOME/.kite-cli" && cp -R "$RUNNER_TEMP"/kite-unzipped/kite-*/. "$HOME/.kite-cli/"
-          echo "$HOME/.kite-cli/bin" >> "$GITHUB_PATH"
+          gh release download "$KITE_VERSION" --repo "$KITE_REPOSITORY" --pattern 'kite-*-linux-amd64.zip' --dir "$RUNNER_TEMP/kite-zip"
+          unzip -q "$RUNNER_TEMP"/kite-zip/kite-*.zip -d "$HOME/.kite-cli"
+          echo "$HOME/.kite-cli" >> "$GITHUB_PATH"
 
       - name: Download every runner's results
         uses: actions/download-artifact@v4
